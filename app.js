@@ -80,7 +80,7 @@ function setPref(k, v) { pref[k] = v; try { localStorage.setItem("myp27.pref", J
 
 /* ------------------------------------------------------------ language (English built in; French, Spanish, Chinese from i18n.js) */
 const I18 = window.I18N || { tr: {}, months: {}, monthsShort: {}, weekdays: {}, initials: {}, locale: {}, langs: [["en", "English"]] };
-const LANG = (() => { const l = pref.lang || (navigator.language || "en").slice(0, 2).toLowerCase(); return ["fr", "es", "zh"].includes(l) && I18.tr[l] ? l : "en"; })();
+const LANG = (() => { const l = pref.lang || (navigator.language || "en").slice(0, 2).toLowerCase(); return ["fr", "es", "zh", "de", "it"].includes(l) && I18.tr[l] ? l : "en"; })();
 const TR = I18.tr[LANG] || {}, LOC = (I18.locale && I18.locale[LANG]) || "en-US";
 const tx = s => (TR[s] !== undefined ? TR[s] : s);
 const tf = (s, v) => tx(s).replace(/\{(\w+)\}/g, (_, k) => v[k]);
@@ -1574,7 +1574,7 @@ function railUI() {
 function barHTML() {
   if (phone) { const on = p => cur === p; const tab = (href, ic, lab, act) => `<a class="ntab${act ? " on" : ""}" href="#/${href}"${act ? ' aria-current="page"' : ""}>${ic}<span>${lab}</span></a>`;
     const inMonth = cur >= 5 && cur <= 16;
-    return `<nav class="tabs" aria-label="Main">${tab(P_TODAY, IC.home, "Home", cur === P_TODAY)}${tab(P_DAILY, IC.day, "Day", cur === P_DAILY)}${tab(5 + ctxMonth, IC.cal, "Month", inMonth)}${tab(P_HOME, IC.grid, "All Pages", cur === P_HOME)}<button class="ntab" id="bBackup" aria-label="Backup and settings">${IC.menu}<span>More</span></button></nav>
+    return `<nav class="tabs" aria-label="Main">${tab(P_TODAY, IC.home, "Home", cur === P_TODAY)}${tab(P_DAILY, IC.day, "Day", cur === P_DAILY)}${tab(5 + ctxMonth, IC.cal, "Month", inMonth)}${tab(P_HOME, IC.grid, "All Pages", cur === P_HOME)}<button class="ntab" id="bBackup" aria-label="Settings">${IC.gear}<span>Settings</span></button></nav>
     <nav class="railnav" aria-label="Shortcuts"><div class="railcap"><span>Shortcuts</span><button type="button" id="bRailEdit" aria-label="Edit shortcuts" title="Edit shortcuts">${IC.sliders}</button></div>${(c => c.order.filter(id => !c.hide.includes(id)).map(id => { const [l, h, ic, a] = railDef(id); return tab(h, ic, l, a); }).join(""))(railCfg())}</nav>
     <div class="railx"><button class="ntab" id="bPlanner" aria-label="Switch to planner mode">${IC.book}<span>Planner mode</span></button></div>
     <div class="fabs"><button class="tb fab" id="bStk" aria-pressed="false" aria-label="Open stickers" title="Stickers" data-tip="Stickers">${IC.star}<span>Stickers</span></button>${micBtn(true).replace('class="tb"', 'class="tb fab" title="Dictate" data-tip="Dictate"')}${picBtn().replace('class="tb"', 'class="tb fab" title="Add picture" data-tip="Add picture"')}</div>`; }
@@ -1590,7 +1590,7 @@ function barHTML() {
       <div class="sep"></div>
       <button class="tb" id="bUndo" aria-label="Undo last stroke">${IC.undo}</button>
       <button class="tb" id="bClear" aria-label="Clear drawing on this page">${IC.trash}</button></div>
-    <span class="sp"></span>${picBtn()}<button class="tb" id="bApp" aria-label="Switch to app mode">${IC.grid}<span>App mode</span></button><button class="tb" id="bBackup" aria-label="Backup and settings">${IC.save}<span>Backup</span></button>`;
+    <span class="sp"></span>${picBtn()}<button class="tb" id="bApp" aria-label="Switch to app mode">${IC.grid}<span>App mode</span></button><button class="tb" id="bBackup" aria-label="Settings">${IC.gear}<span>Settings</span></button>`;
 }
 function micBtn(label) { return dictAvailable() ? `<button class="tb" id="bMic" aria-pressed="false" aria-label="Dictate: speak to type into the selected note box">${IC.mic}${label ? "<span>Dictate</span>" : ""}</button>` : ""; }
 
@@ -1660,8 +1660,8 @@ function bindBar() {
   const sb = $("#bStk"); if (sb) { sb.disabled = cur === 0; sb.setAttribute("aria-pressed", trayOpen()); sb.onclick = () => openTray(!trayOpen()); }
   const pb = $("#bPic"); if (pb) { pb.onclick = () => $("#fPic").click(); $("#fPic").onchange = e => addPictures(e.target.files); }
   const mb = $("#bMic"); if (mb) { mb.onpointerdown = e => e.preventDefault(); mb.onmousedown = e => e.preventDefault(); mb.onclick = toggleDictation; }
-  const bk = $("#bBackup"); if (bk) bk.onclick = openSheet;
-  const re = $("#bRailEdit"); if (re) re.onclick = () => { openSheet(); setTimeout(() => { const b = $("#sRailSec"); if (b) b.scrollIntoView({ block: "start" }); }, 60); };
+  const bk = $("#bBackup"); if (bk) bk.onclick = () => openSheet();
+  const re = $("#bRailEdit"); if (re) re.onclick = () => openSheet("nav");
   const pm = $("#bPlanner"); if (pm) pm.onclick = () => { setPref("layout", "planner"); render(); };
   const am = $("#bApp"); if (am) am.onclick = () => { setPref("layout", "stacked"); render(); };
 }
@@ -1776,13 +1776,13 @@ function bgUI() {
   const used = id => (bgData.all && bgData.all.id === id) || Object.values(bgData.pages).some(x => x && x.id === id);
   box.innerHTML = `<div class="seg" role="group" aria-label="Apply background to"><button class="tb" data-bs="all" aria-pressed="${bgScope === "all"}">All pages</button><button class="tb" data-bs="page" aria-pressed="${bgScope === "page"}">This page only</button></div>
     ${bgScope === "page" ? `<p class="bgnote">${esc(tx("This page:"))} <b>${esc(bgPageName())}</b>${own ? "" : " · " + esc(tx(bgData.all ? "using the all-pages background" : "no background yet"))}</p>` : ""}
-    <div class="bgsw" role="group" aria-label="Colours">${BG_COLORS.map(([n, c]) => `<button type="button" class="bgc" data-c="${c}" style="background:${c}" aria-label="${esc(tx(n))}" title="${esc(tx(n))}" aria-pressed="${!!(sp && sp.t === "color" && sp.c === c)}"></button>`).join("")}${BG_GRADS.map(([n, a, b]) => `<button type="button" class="bgc" data-g="${a}|${b}" style="background:linear-gradient(160deg,${a},${b})" aria-label="${esc(tx(n))}" title="${esc(tx(n))}" aria-pressed="${!!(sp && sp.t === "grad" && sp.a === a && sp.b === b)}"></button>`).join("")}<label class="bgc bgpick" title="${esc(tx("Custom colour"))}"><span class="sr-only">${esc(tx("Custom colour"))}</span><input type="color" id="sBgC" value="${sp && sp.t === "color" ? sp.c : "#fde8ef"}"></label></div>
+    <h4 class="stgsub">${esc(tx("Colours & gradients"))}</h4><div class="bgsw" role="group" aria-label="Colours">${BG_COLORS.map(([n, c]) => `<button type="button" class="bgc" data-c="${c}" style="background:${c}" aria-label="${esc(tx(n))}" title="${esc(tx(n))}" aria-pressed="${!!(sp && sp.t === "color" && sp.c === c)}"></button>`).join("")}${BG_GRADS.map(([n, a, b]) => `<button type="button" class="bgc" data-g="${a}|${b}" style="background:linear-gradient(160deg,${a},${b})" aria-label="${esc(tx(n))}" title="${esc(tx(n))}" aria-pressed="${!!(sp && sp.t === "grad" && sp.a === a && sp.b === b)}"></button>`).join("")}<label class="bgc bgpick" title="${esc(tx("Custom colour"))}"><span class="sr-only">${esc(tx("Custom colour"))}</span><input type="color" id="sBgC" value="${sp && sp.t === "color" ? sp.c : "#fde8ef"}"></label></div>
     <p class="bgnote">${esc(tx("Darker colours are softened so your text stays easy to read."))}</p>
-    <div class="seg" role="group" aria-label="Pattern">${BG_PATS.map(([v, l]) => `<button type="button" class="tb" data-p="${v}" aria-pressed="${pat === v}">${esc(tx(l))}</button>`).join("")}</div>
-    <div class="row"><label class="tb" style="cursor:pointer">${esc(tx("Choose a photo"))}<input id="sBgF" type="file" accept="image/*" hidden></label></div>
+    <h4 class="stgsub">${esc(tx("Patterns"))}</h4><div class="seg" role="group" aria-label="Pattern">${BG_PATS.map(([v, l]) => `<button type="button" class="tb" data-p="${v}" aria-pressed="${pat === v}">${esc(tx(l))}</button>`).join("")}</div>
+    <h4 class="stgsub">${esc(tx("My photos"))}</h4><div class="row"><label class="tb" style="cursor:pointer">${esc(tx("Choose a photo"))}<input id="sBgF" type="file" accept="image/*" hidden></label></div>
     <p class="bgnote">${esc(tx("Best photo: a soft, light JPEG or PNG, at least 1400 px on the long side. Use a portrait photo for your phone and a landscape one for your laptop. Big files are fine, they are shrunk on your device."))}</p>
     ${Object.keys(bgImgs).length ? `<div class="bgsw" role="group" aria-label="${esc(tx("Your photos"))}">${Object.keys(bgImgs).map(id => `<button type="button" class="bgc bgthumb" data-id="${id}" style="background-image:url('${bgImgs[id]}')" aria-label="${esc(tx("Your photos"))}" aria-pressed="${!!(sp && sp.t === "photo" && sp.id === id)}"></button>`).join("")}</div>` : ""}
-    <div class="row"><button type="button" class="tb" id="sBgOff"${own ? "" : " disabled"}>${esc(tx(bgScope === "page" ? "Use the all-pages background" : "Remove background"))}</button><button type="button" class="tb" id="sBgReset">${esc(tx("Remove all backgrounds"))}</button></div>`;
+    <h4 class="stgsub">${esc(tx("Manage"))}</h4><div class="row"><button type="button" class="tb" id="sBgOff"${own ? "" : " disabled"}>${esc(tx(bgScope === "page" ? "Use the all-pages background" : "Remove background"))}</button><button type="button" class="tb" id="sBgReset">${esc(tx("Remove all backgrounds"))}</button></div>`;
   trDom(box);
   box.querySelectorAll("[data-bs]").forEach(b => b.onclick = () => { bgScope = b.dataset.bs; bgUI(); });
   box.querySelectorAll("[data-c]").forEach(b => b.onclick = () => bgSet({ t: "color", c: b.dataset.c }));
@@ -1798,66 +1798,158 @@ function bgUI() {
     bgData = { all: null, pages: {} }; bgImgs = {}; bgSave(); applyBg(); bgUI(); };
 }
 
-function openSheet() {
-  const sc = $("#scrim"), sh = $("#sheet");
+/* ------------------------------------------------------------ settings: a short hub with five categories (phone: full screen, iPad/computer: two columns) */
+Object.assign(IC, {
+  gear: '<svg viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 00-2 2v.18a2 2 0 01-1 1.73l-.43.25a2 2 0 01-2 0l-.15-.08a2 2 0 00-2.73.73l-.22.38a2 2 0 00.73 2.73l.15.1a2 2 0 011 1.72v.51a2 2 0 01-1 1.74l-.15.09a2 2 0 00-.73 2.73l.22.38a2 2 0 002.73.73l.15-.08a2 2 0 012 0l.43.25a2 2 0 011 1.73V20a2 2 0 002 2h.44a2 2 0 002-2v-.18a2 2 0 011-1.73l.43-.25a2 2 0 012 0l.15.08a2 2 0 002.73-.73l.22-.39a2 2 0 00-.73-2.73l-.15-.08a2 2 0 01-1-1.74v-.5a2 2 0 011-1.74l.15-.09a2 2 0 00.73-2.73l-.22-.38a2 2 0 00-2.73-.73l-.15.08a2 2 0 01-2 0l-.43-.25a2 2 0 01-1-1.73V4a2 2 0 00-2-2z"/><circle cx="12" cy="12" r="3"/></svg>',
+  shield: '<svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg>',
+  palette: '<svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 100 16c1.2 0 1.8-.8 1.8-1.6 0-1.4-1.2-1.4-1.2-2.6 0-1 .8-1.6 1.8-1.6H17a3 3 0 003-3C20 6.8 16.4 4 12 4z"/><circle cx="8" cy="11" r="1"/><circle cx="11" cy="7.8" r="1"/><circle cx="15.2" cy="8.6" r="1"/></svg>',
+  phone: '<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.4"/><path d="M11 18h2"/></svg>',
+  compass: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>',
+  life: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.2"/><path d="M6 6l3.8 3.8M14.2 14.2L18 18M18 6l-3.8 3.8M9.8 14.2L6 18"/></svg>',
+  close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+});
+const STG_CATS = [
+  ["account", "Account & Backup", "Sync, backup and restore", IC.shield],
+  ["appearance", "Appearance", "Colours, backgrounds and patterns", IC.palette],
+  ["planner", "Planner Preferences", "Daily page, schedule and habits", IC.sliders],
+  ["app", "App Preferences", "Language, mode and accessibility", IC.phone],
+  ["nav", "Navigation & Shortcuts", "Organise your side menu", IC.compass]
+];
+const STG_HELP = "support@throughtheweek.org", STG_VER = "My Yearly Planner 2027 \u00B7 Version 1.0";
+const stg = { cat: null, wide: false };
+const stgWide = () => window.matchMedia("(min-width: 900px)").matches;
+const stgCats = () => STG_CATS.filter(c => c[0] !== "nav" || isPhone());
+const sT = s => esc(tx(s));
+const devTag = () => `<span class="stgdev">${sT("This device only")}</span>`;
+
+function syWhen() { return syncSt.last ? (Date.now() - syncSt.last < 60000 ? tx("Synced just now") : tf("Synced at {time}", { time: new Date(syncSt.last).toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit", hour12: clk() === "12" }) })) : ""; }
+function stgState() {   // what the account card says: [tone, title, line]
+  if (!sess) return null;
+  if (sy.pending) return ["warn", "Needs attention", "This device already holds a planner from another account. Replace it with this account's planner?"];
+  const s = sy.status;
+  if (s === "syncing") return ["warn", "Syncing\u2026", ""];
+  if (s === "offline") return ["warn", "Offline", SY_ST.offline];
+  if (s === "error" || s === "toobig" || s === "signin") return ["err", "Needs attention", SY_ST[s] || SY_ST.error];
+  return ["ok", "Protected", "Cloud sync is up to date"];
+}
+function stgCardUpdate() {
+  const c = $("#stgCard"); if (!c) return; const s = stgState();
+  c.className = "stgc " + (s ? s[0] : "");
+  c.innerHTML = s ? `<div class="stgct"><span class="stgdot"></span><b>${sT(s[1])}</b></div>${s[2] ? `<p>${sT(s[2])}</p>` : ""}${sy.status === "error" && sy.why ? `<small>${sT("Details")}: ${esc(sy.why)}</small>` : ""}${syWhen() && s[0] === "ok" ? `<small>${esc(syWhen())}</small>` : ""}<small>${tf("Signed in as {email}", { email: esc(sess.email || "") })}</small><button type="button" class="tb" id="stgManage">${sT("Manage account & backup")}</button>`
+    : `<div class="stgct"><span class="stgdot"></span><b>${sT("Saved on this device")}</b></div><p>${sT("Your planner is stored locally.")}</p><button type="button" class="tb" id="stgUnlock">${sT("Unlock cloud backup & sync")}</button><small>${sT("You can still export a backup file for free.")}</small>`;
+  const go = $("#stgManage") || $("#stgUnlock"); if (go) go.onclick = () => stgGo("account");
+}
+function stgGo(cat) { stg.cat = cat; stgRender(); }
+
+function stgNavHTML(cats) {
+  return `<nav class="stgnav" aria-label="${sT("Settings")}"><div id="stgCard" class="stgc"></div>
+    <div class="stglist">${cats.map(([id, t, sub, ic]) => `<button type="button" class="stgrow" data-cat="${id}"${stg.cat === id ? ' aria-current="true"' : ""}><span class="stgic">${ic}</span><span class="stgt"><b>${sT(t)}</b><small>${sT(sub)}</small></span><span class="stgch">${IC.right}</span></button>`).join("")}</div>
+    <div class="stglist"><a class="stgrow stghelp" href="mailto:${STG_HELP}"><span class="stgic">${IC.life}</span><span class="stgt"><b>${sT("Help & support")}</b><small>${STG_HELP}</small></span><span class="stgch">${IC.right}</span></a></div>
+    <p class="stgfoot">${sT(STG_VER)}</p></nav>`;
+}
+function stgRender() {
+  const sh = $("#sheet"), wide = stgWide(), cats = stgCats(); stg.wide = wide;
+  if (stg.cat && !cats.some(c => c[0] === stg.cat)) stg.cat = null;
+  if (wide && !stg.cat) stg.cat = "account";
+  const cur = stg.cat ? cats.find(c => c[0] === stg.cat) : null, backBtn = cur && !wide;
+  sh.innerHTML = `<div class="stghead">${backBtn ? `<button type="button" class="stgib" id="stgBack" aria-label="${sT("Settings")}">${IC.left}</button>` : `<span class="stgib ph"></span>`}<h2>${sT(cur && !wide ? cur[1] : "Settings")}</h2><button type="button" class="stgib" id="stgClose" aria-label="${sT("Close")}">${IC.close}</button></div>
+    <div class="stgmain">${wide || !cur ? stgNavHTML(cats) : ""}${cur ? `<section class="stgbody" aria-label="${sT(cur[1])}"><h1 class="stgtitle">${sT(cur[1])}</h1>${stgPage(cur[0])}</section>` : ""}</div>`;
+  trDom(sh); stgCardUpdate();
+  $("#stgClose").onclick = stgClose; { const b = $("#stgBack"); if (b) b.onclick = () => { stg.cat = null; stgRender(); }; }
+  sh.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => stgGo(b.dataset.cat));
+  if (cur) stgBind(cur[0], sh);
+  const mn = $(".stgmain", sh); if (mn) mn.scrollTop = 0; { const bd = $(".stgbody", sh); if (bd) bd.scrollTop = 0; }
+}
+const stgClose = () => { $("#scrim").hidden = true; };
+function openSheet(cat) {
+  const sc = $("#scrim"), sh = $("#sheet"); bgScope = "all";
+  sc.classList.add("stgscrim"); sh.className = "sheet stgsheet"; sh.setAttribute("aria-label", tx("Settings"));
+  stg.cat = typeof cat === "string" ? cat : null; stgRender(); sc.hidden = false; sc.onclick = e => { if (e.target === sc) stgClose(); };
+  if (sess) syncNow("open"); sh.focus && sh.focus();
+}
+window.addEventListener("resize", () => { if (!$("#scrim").hidden && stgWide() !== stg.wide) stgRender(); });
+
+function stgPage(cat) {
   const count = Object.keys(store.f).length, inkPages = Object.keys(store.ink).length;
-  sh.innerHTML = `<h2>Backup &amp; settings</h2>
-    <h3>Language</h3><div class="seg" role="group" aria-label="Language">${I18.langs.map(([v, l]) => `<button class="tb" data-lang="${v}" aria-pressed="${LANG === v}">${l}</button>`).join("")}</div>
-    <h3>Colour palette</h3><div class="seg" role="group" aria-label="Colour palette">${PALETTES.map(([v, n, c]) => `<button class="sw" data-pal="${v}" style="background:${c}" aria-label="${n}" title="${n}" aria-pressed="${document.documentElement.dataset.pal === v}"></button>`).join("")}</div>
-    <p style="margin-top:14px">${canSave ? tf("Everything you write is saved on this device. Entries: {n}, pages with drawings: {k}. Save a backup file now and then so nothing gets lost if you change device.", { n: count, k: inkPages }) : tx("Saving to this browser isn't available here, so your entries last only until you close the page. Use the backup below to keep them.")}</p>
+  if (cat === "account") return `<p class="stgintro">${sT("Your planner is saved on this device. Cloud backup keeps it protected and lets you open it on all your devices.")}</p>
+    <h3>${sT("Account & cloud sync")}</h3><div id="sSync"></div>
+    <h3>${sT("Backup")}</h3>
+    <p>${canSave ? tf("Everything you write is saved on this device. Entries: {n}, pages with drawings: {k}. Save a backup file now and then so nothing gets lost if you change device.", { n: count, k: inkPages }) : sT("Saving to this browser isn't available here, so your entries last only until you close the page. Use the backup below to keep them.")}</p>
     <div class="row"><button class="tb" id="sSave">${IC.save}<span>Save backup file</span></button><button class="tb" id="sCopy"><span>Copy backup text</span></button></div>
-    <p style="margin-top:10px">${esc(tx("Backups also keep your settings, page backgrounds and rewards."))}</p>
-    ${SB_URL ? `<h3>Cloud backup &amp; sync</h3><div id="sSync"></div>` : ""}
-    <h3>Restore</h3><p>Choose a backup file, or paste the backup text below.</p>
-    <div class="row"><label class="tb" style="cursor:pointer">Choose file<input id="sFile" type="file" accept=".json,application/json" hidden></label></div>
-    <textarea id="sText" placeholder="Paste backup text here" aria-label="Backup text"></textarea>
-    <div class="row"><button class="tb" id="sRestore">Restore from text</button></div>
-    ${isPhone() ? `<div id="sRailSec"><h3>Side menu shortcuts</h3><p style="margin:0 0 8px;font-size:16px">Choose which pages appear in the side menu on iPad and computer screens, and in what order.</p><div id="sRailBox"></div></div>` : ""}
-    <h3>Background</h3><div id="sBg"></div>
-    <h3>Your name</h3>${(() => { const a = acctInfo(), an = a && a.name ? a.name.trim().split(/\s+/)[0] : ""; return an ? `<input class="fld" id="sName" type="text" disabled aria-label="Your name" value="${esc(an)}"><p>${esc(tx("Using the name from your account"))}</p>` : `<input class="fld" id="sName" type="text" maxlength="30" autocomplete="given-name" placeholder="Shown in your greeting" aria-label="Your name" value="${esc(pref.name || "")}">`; })()}
-    <h3>Currency</h3><div class="seg" role="group" aria-label="Currency">${[["\u20AC", "\u20AC"], ["$", "$"], ["\u00A3", "\u00A3"], ["none", "No symbol"]].map(([v, l]) => `<button class="tb" data-cur="${v}" aria-pressed="${(pref.currency || "\u20AC") === v}">${l}</button>`).join("")}</div>
-    <h3>Mode</h3><div class="seg" role="group" aria-label="Layout">
-      ${[["stacked", "App mode"], ["planner", "Planner mode"]].map(([v, l]) => `<button class="tb" data-lay="${v}" aria-pressed="${(pref.layout === "planner") === (v === "planner")}">${l}</button>`).join("")}</div>
-    <h3>Time format</h3><div class="seg" role="group" aria-label="Time format">
-      ${[["12", "12-hour (AM / PM)"], ["24", "24-hour"]].map(([v, l]) => `<button class="tb" data-clk="${v}" aria-pressed="${clk() === v}">${l}</button>`).join("")}</div>
-    <h3>Schedule starts at</h3><div class="seg"><select id="sStart" class="tb" aria-label="First schedule time slot">${Array.from({ length: 24 }, (_, h) => `<option value="${h}"${String(h) === String(pref.schedStart) ? " selected" : ""}>${hrLabel(h, clk())}</option>`).join("")}</select></div>
-    <p style="margin:8px 0 0;font-size:16px">The weekly Schedule shows ten 2-hour blocks from this time. Anything you've already written stays in its row.</p>
-    ${dictAvailable() ? `<h3>Dictation language</h3><div class="seg"><select id="sLang" class="tb" aria-label="Language for the microphone button">${DICT_LANGS.map(([v, l]) => `<option value="${v}"${(pref.dictLang || "") === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
-    <p style="margin:8px 0 0;font-size:16px">The language you speak when you press the microphone. Switch it any time.</p>` : ""}
-    <h3>Daily page</h3><div class="seg" role="group" aria-label="Daily page">${[["full", "Full planner"], ["simple", "Simple"]].map(([v, l]) => `<button class="tb" data-daily="${v}" aria-pressed="${(pref.daily || (isPhone() ? "simple" : "full")) === v}">${l}</button>`).join("")}</div>
-    <p style="margin:8px 0 0;font-size:16px">Simple keeps Top Priorities, To Do and Notes in front. Schedule, Gratitude and Habits stay one tap away and nothing you wrote is lost.</p>
-    <h3>Habits to track</h3><div class="seg" role="group" aria-label="Habits to track">${["5", "7", "10"].map(v => `<button class="tb" data-hab="${v}" aria-pressed="${String(habitCount()) === v}">${v}</button>`).join("")}</div>
-    <h3>Rewards</h3><div class="seg" role="group" aria-label="Rewards"><button class="tb" id="sRew" aria-pressed="${rewOn()}">Celebrations</button><button class="tb" id="sRs" aria-pressed="${rewSoundOn()}">Sound</button><button class="tb" id="sRp">Preview</button></div>
-    <p style="margin:8px 0 0;font-size:16px">Gold confetti and a chime when you finish a month's goals, a week's goals, a day's to-dos, all bills for a month, a savings goal or a 7-day habit streak.</p>
-    <h3>Apple Pencil</h3><div class="seg"><button class="tb" id="sPO" aria-pressed="${pref.pencilOnly === "1"}">Pencil draws, finger taps &amp; types</button></div>
-    <div class="row" style="justify-content:flex-end;margin-top:18px"><button class="tb" id="sClose">Close</button></div>`;
-  trDom(sh); bgScope = "all"; bgUI(); railUI(); syUI(); if (sess) syncNow("open"); sc.hidden = false; sh.focus && sh.focus();
-  sh.querySelectorAll("[data-pal]").forEach(b => b.onclick = () => { setPref("palette", b.dataset.pal); document.documentElement.dataset.pal = b.dataset.pal; sh.querySelectorAll("[data-pal]").forEach(x => x.setAttribute("aria-pressed", x === b)); render(true); });
-  sh.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => { setPref("lang", b.dataset.lang); location.reload(); });
-  $("#sClose").onclick = () => sc.hidden = true; sc.onclick = e => { if (e.target === sc) sc.hidden = true; };
-  $("#sSave").onclick = () => { try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([exportJSON()], { type: "application/json" })); a.download = "my-yearly-planner-2027-backup.json"; document.body.appendChild(a); a.click(); a.remove(); toast("Backup file saved"); } catch (e) { $("#sText").value = exportJSON(); toast("Couldn't save a file here. Copy the text instead"); } };
-  $("#sCopy").onclick = async () => { const j = exportJSON(); try { await navigator.clipboard.writeText(j); toast("Backup text copied"); } catch (e) { $("#sText").value = j; $("#sText").select(); toast("Select and copy the text below"); } };
-  const doRestore = txt => { try { const o = JSON.parse(txt); if (o.app !== "my-yearly-planner-2027") throw 0; store.f = o.f || {}; store.ink = o.ink || {}; store.imgs = o.imgs || {}; store.stk = o.stk || {}; store.pstk = o.pstk || {};
+    <p style="margin-top:10px">${sT("Backups also keep your settings, page backgrounds and rewards.")}</p>
+    <h3>${sT("Restore")}</h3><p>${sT("Choose a backup file, or paste the backup text below.")}</p>
+    <div class="row"><label class="tb" style="cursor:pointer">${sT("Choose file")}<input id="sFile" type="file" accept=".json,application/json" hidden></label></div>
+    <textarea id="sText" placeholder="${sT("Paste backup text here")}" aria-label="${sT("Backup text")}"></textarea>
+    <div class="row"><button class="tb" id="sRestore">${sT("Restore from text")}</button></div><div id="sRestAsk"></div>
+    <div id="sDangerWrap"${sess ? "" : " hidden"}><h3 class="stgdanger">${sT("Danger zone")}</h3><div id="sDanger"></div></div>`;
+  if (cat === "appearance") return `<h3>${sT("Colour palette")}</h3><div class="seg" role="group" aria-label="${sT("Colour palette")}">${PALETTES.map(([v, n, c]) => `<button class="sw" data-pal="${v}" style="background:${c}" aria-label="${n}" title="${n}" aria-pressed="${document.documentElement.dataset.pal === v}"></button>`).join("")}</div>
+    <h3>${sT("Page backgrounds")}</h3><div id="sBg"></div>`;
+  if (cat === "planner") return `<h3>${sT("Your name")}</h3>${(() => { const a = acctInfo(), an = a && a.name ? a.name.trim().split(/\s+/)[0] : ""; return an ? `<input class="fld" id="sName" type="text" disabled aria-label="${sT("Your name")}" value="${esc(an)}"><p>${sT("Using the name from your account")}</p>` : `<input class="fld" id="sName" type="text" maxlength="30" autocomplete="given-name" placeholder="${sT("Shown in your greeting")}" aria-label="${sT("Your name")}" value="${esc(pref.name || "")}">`; })()}
+    <h3>${sT("Currency")}</h3><div class="seg" role="group" aria-label="${sT("Currency")}">${[["\u20AC", "\u20AC"], ["$", "$"], ["\u00A3", "\u00A3"], ["none", "No symbol"]].map(([v, l]) => `<button class="tb" data-cur="${v}" aria-pressed="${(pref.currency || "\u20AC") === v}">${sT(l)}</button>`).join("")}</div>
+    <h3>${sT("Daily page")}</h3><div class="seg" role="group" aria-label="${sT("Daily page")}">${[["full", "Full planner"], ["simple", "Simple"]].map(([v, l]) => `<button class="tb" data-daily="${v}" aria-pressed="${(pref.daily || (isPhone() ? "simple" : "full")) === v}">${sT(l)}</button>`).join("")}</div>
+    <p style="margin:8px 0 0">${sT("Simple keeps Top Priorities, To Do and Notes in front. Schedule, Gratitude and Habits stay one tap away and nothing you wrote is lost.")}</p>
+    <h3>${sT("Habits to track")}</h3><div class="seg" role="group" aria-label="${sT("Habits to track")}">${["5", "7", "10"].map(v => `<button class="tb" data-hab="${v}" aria-pressed="${String(habitCount()) === v}">${v}</button>`).join("")}</div>
+    <h3>${sT("Schedule starts at")}</h3><div class="seg"><select id="sStart" class="tb" aria-label="${sT("First schedule time slot")}">${Array.from({ length: 24 }, (_, h) => `<option value="${h}"${String(h) === String(pref.schedStart) ? " selected" : ""}>${hrLabel(h, clk())}</option>`).join("")}</select></div>
+    <p style="margin:8px 0 0">${sT("The weekly Schedule shows ten 2-hour blocks from this time. Anything you've already written stays in its row.")}</p>
+    <h3>${sT("Rewards")}</h3><div class="seg" role="group" aria-label="${sT("Rewards")}"><button class="tb" id="sRew" aria-pressed="${rewOn()}">${sT("Celebrations")}</button><button class="tb" id="sRs" aria-pressed="${rewSoundOn()}">${sT("Sound")}</button><button class="tb" id="sRp">${sT("Preview")}</button></div>
+    <p style="margin:8px 0 0">${sT("Gold confetti and a chime when you finish a month's goals, a week's goals, a day's to-dos, all bills for a month, a savings goal or a 7-day habit streak.")}</p>`;
+  if (cat === "app") return `<h3>${sT("Language")}</h3><div class="seg" role="group" aria-label="${sT("Language")}">${I18.langs.map(([v, l]) => `<button class="tb" data-lang="${v}" aria-pressed="${LANG === v}">${l}</button>`).join("")}</div>
+    <h3>${sT("Mode")}${devTag()}</h3><div class="seg" role="group" aria-label="${sT("Layout")}">${[["stacked", "App mode"], ["planner", "Planner mode"]].map(([v, l]) => `<button class="tb" data-lay="${v}" aria-pressed="${(pref.layout === "planner") === (v === "planner")}">${sT(l)}</button>`).join("")}</div>
+    <h3>${sT("Time format")}</h3><div class="seg" role="group" aria-label="${sT("Time format")}">${[["12", "12-hour (AM / PM)"], ["24", "24-hour"]].map(([v, l]) => `<button class="tb" data-clk="${v}" aria-pressed="${clk() === v}">${sT(l)}</button>`).join("")}</div>
+    ${dictAvailable() ? `<h3>${sT("Dictation language")}${devTag()}</h3><div class="seg"><select id="sLang" class="tb" aria-label="${sT("Language for the microphone button")}">${DICT_LANGS.map(([v, l]) => `<option value="${v}"${(pref.dictLang || "") === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+    <p style="margin:8px 0 0">${sT("The language you speak when you press the microphone. Switch it any time.")}</p>` : ""}
+    <h3>${sT("Apple Pencil")}${devTag()}</h3><div class="seg"><button class="tb" id="sPO" aria-pressed="${pref.pencilOnly === "1"}">${sT("Pencil draws, finger taps & types")}</button></div>
+    <p style="margin:8px 0 0">${sT("Used in Planner mode.")}</p>`;
+  if (cat === "nav") return `<p class="stgintro">${sT("Choose which pages appear in the side menu on iPad and computer screens, and in what order.")}</p><div id="sRailBox"></div>`;
+  return "";
+}
+
+function saveBackupFile() { try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([exportJSON()], { type: "application/json" })); a.download = "my-yearly-planner-2027-backup.json"; document.body.appendChild(a); a.click(); a.remove(); toast("Backup file saved"); } catch (e) { const t = $("#sText"); if (t) t.value = exportJSON(); toast("Couldn't save a file here. Copy the text instead"); } }
+function doRestore(txt) { const sc = $("#scrim");
+  try { const o = JSON.parse(txt); if (o.app !== "my-yearly-planner-2027") throw 0; store.f = o.f || {}; store.ink = o.ink || {}; store.imgs = o.imgs || {}; store.stk = o.stk || {}; store.pstk = o.pstk || {};
     let reload = false;   // settings, backgrounds and rewards come back too (older backups simply don't have them); this device keeps its own layout choice
     if (o.prefs && typeof o.prefs === "object") { const np = Object.assign({}, o.prefs); if (pref.layout !== undefined) np.layout = pref.layout; else delete np.layout; try { localStorage.setItem("myp27.pref", JSON.stringify(np)); reload = true; } catch (e) {} }
     if (o.extra && typeof o.extra === "object") BK_EXTRA.forEach(k => { if (typeof o.extra[k] === "string") { try { localStorage.setItem(k, o.extra[k]); reload = true; } catch (e) {} } });
     clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { persist(); }
-    sc.hidden = true; toast("Backup restored"); if (reload) setTimeout(() => location.reload(), 500); else render(); } catch (e) { toast("That doesn't look like a planner backup"); } };
-  $("#sRestore").onclick = () => doRestore($("#sText").value);
-  $("#sFile").onchange = e => { const f = e.target.files[0]; if (f) f.text().then(doRestore); };
-  { const nm = $("#sName"); if (nm) nm.oninput = () => setPref("name", nm.value.trim()); }
-  sh.querySelectorAll("[data-cur]").forEach(b => b.onclick = () => { setPref("currency", b.dataset.cur); sh.querySelectorAll("[data-cur]").forEach(x => x.setAttribute("aria-pressed", x === b)); render(true, null, true); });
-  sh.querySelectorAll("[data-lay]").forEach(b => b.onclick = () => { setPref("layout", b.dataset.lay); sc.hidden = true; render(); });
-  sh.querySelectorAll("[data-clk]").forEach(b => b.onclick = () => { setPref("clock", b.dataset.clk); sh.querySelectorAll("[data-clk]").forEach(x => x.setAttribute("aria-pressed", x === b)); $("#sStart").innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}"${String(h) === String(pref.schedStart) ? " selected" : ""}>${hrLabel(h, clk())}</option>`).join(""); render(); });
-  const sl = $("#sLang"); if (sl) sl.onchange = e => { if (dict) stopDictation(); setPref("dictLang", e.target.value); toast("Dictation language changed"); };
-  $("#sStart").onchange = e => { setPref("schedStart", e.target.value); render(); };
-  { const r1 = $("#sRew"), r2 = $("#sRs"), r3 = $("#sRp");
+    sc.hidden = true; toast("Backup restored"); if (reload) setTimeout(() => location.reload(), 500); else render(); } catch (e) { toast("That doesn't look like a planner backup"); } }
+function askRestore(txt) {
+  try { if (JSON.parse(txt).app !== "my-yearly-planner-2027") throw 0; } catch (e) { toast("That doesn't look like a planner backup"); return; }
+  const a = $("#sRestAsk"); if (!a) return;
+  a.innerHTML = `<div class="stgwarn" role="alert"><p>${sT("Restoring replaces what is in this planner on this device. Save a backup first if you're not sure.")}</p><div class="row"><button type="button" class="tb" id="sRaSave">${sT("Save a backup first")}</button><button type="button" class="tb" id="sRaGo">${sT("Restore now")}</button><button type="button" class="tb" id="sRaNo">${sT("Cancel")}</button></div></div>`;
+  $("#sRaSave").onclick = saveBackupFile; $("#sRaNo").onclick = () => { a.innerHTML = ""; }; $("#sRaGo").onclick = () => doRestore(txt);
+}
+function stgBind(cat, sh) {
+  const on = (sel, fn) => { const b = $(sel, sh); if (b) b.onclick = fn; };
+  if (cat === "account") {
+    on("#sSave", saveBackupFile);
+    on("#sCopy", async () => { const j = exportJSON(); try { await navigator.clipboard.writeText(j); toast("Backup text copied"); } catch (e) { $("#sText").value = j; $("#sText").select(); toast("Select and copy the text below"); } });
+    on("#sRestore", () => { const t = $("#sText").value.trim(); if (!t) { toast("Paste the backup text first"); return; } askRestore(t); });
+    const f = $("#sFile", sh); if (f) f.onchange = e => { const fl = e.target.files[0]; if (fl) fl.text().then(askRestore); };
+    syUI();
+  }
+  if (cat === "appearance") {
+    sh.querySelectorAll("[data-pal]").forEach(b => b.onclick = () => { setPref("palette", b.dataset.pal); document.documentElement.dataset.pal = b.dataset.pal; sh.querySelectorAll("[data-pal]").forEach(x => x.setAttribute("aria-pressed", x === b)); render(true); });
+    bgUI();
+  }
+  if (cat === "planner") {
+    const nm = $("#sName", sh); if (nm) nm.oninput = () => setPref("name", nm.value.trim());
+    sh.querySelectorAll("[data-cur]").forEach(b => b.onclick = () => { setPref("currency", b.dataset.cur); sh.querySelectorAll("[data-cur]").forEach(x => x.setAttribute("aria-pressed", x === b)); render(true, null, true); });
+    sh.querySelectorAll("[data-daily]").forEach(b => b.onclick = () => { setPref("daily", b.dataset.daily); sh.querySelectorAll("[data-daily]").forEach(x => x.setAttribute("aria-pressed", x === b)); render(true); });
+    sh.querySelectorAll("[data-hab]").forEach(b => b.onclick = () => { setPref("habits", b.dataset.hab); sh.querySelectorAll("[data-hab]").forEach(x => x.setAttribute("aria-pressed", x === b)); render(true); });
+    $("#sStart", sh).onchange = e => { setPref("schedStart", e.target.value); render(); };
+    const r1 = $("#sRew", sh), r2 = $("#sRs", sh), r3 = $("#sRp", sh);
     r1.onclick = () => { setPref("rewards", rewOn() ? "off" : "on"); r1.setAttribute("aria-pressed", rewOn()); };
     r2.onclick = () => { setPref("rsound", rewSoundOn() ? "off" : "on"); r2.setAttribute("aria-pressed", rewSoundOn()); };
-    r3.onclick = () => celebrate(tx("Well done!"), ""); }
-  sh.querySelectorAll("[data-daily]").forEach(b => b.onclick = () => { setPref("daily", b.dataset.daily); sh.querySelectorAll("[data-daily]").forEach(x => x.setAttribute("aria-pressed", x === b)); render(true); });
-  sh.querySelectorAll("[data-hab]").forEach(b => b.onclick = () => { setPref("habits", b.dataset.hab); sh.querySelectorAll("[data-hab]").forEach(x => x.setAttribute("aria-pressed", x === b)); render(true); });
-  $("#sPO").onclick = e => { setPref("pencilOnly", pref.pencilOnly === "1" ? "0" : "1"); e.currentTarget.setAttribute("aria-pressed", pref.pencilOnly === "1"); };
+    r3.onclick = () => celebrate(tx("Well done!"), "");
+  }
+  if (cat === "app") {
+    sh.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => { setPref("lang", b.dataset.lang); try { sessionStorage.setItem("myp27.reopen", "app"); } catch (e) {} location.reload(); });
+    sh.querySelectorAll("[data-lay]").forEach(b => b.onclick = () => { setPref("layout", b.dataset.lay); stgClose(); render(); });
+    sh.querySelectorAll("[data-clk]").forEach(b => b.onclick = () => { setPref("clock", b.dataset.clk); sh.querySelectorAll("[data-clk]").forEach(x => x.setAttribute("aria-pressed", x === b)); render(); });
+    const sl = $("#sLang", sh); if (sl) sl.onchange = e => { if (dict) stopDictation(); setPref("dictLang", e.target.value); toast("Dictation language changed"); };
+    on("#sPO", e => { setPref("pencilOnly", pref.pencilOnly === "1" ? "0" : "1"); e.currentTarget.setAttribute("aria-pressed", pref.pencilOnly === "1"); });
+  }
+  if (cat === "nav") railUI();
 }
 
 /* ------------------------------------------------------------ cloud backup & sync (Supabase: email code sign-in, one private row per person) */
@@ -1867,7 +1959,7 @@ const lsGet = k => { try { return JSON.parse(localStorage.getItem(k) || "null");
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
 const lsDel = k => { try { localStorage.removeItem(k); } catch (e) {} };
 let sess = lsGet(SESS_KEY), syncSt = lsGet(SYNC_KEY) || {};   // sess {at, rt, exp, uid, email}; syncSt {uid, sv (cloud copy we last saw), base (hash of every item at that moment), last, dirtySec}
-const sy = { status: sess ? "idle" : "off", busy: false, again: false, step: "email", email: "", msg: "", pending: false, t: 0, sure: 0 };
+const sy = { why: "", status: sess ? "idle" : "off", busy: false, again: false, step: "email", email: "", msg: "", pending: false, t: 0, sure: 0 };
 const SY_SECS = ["f", "ink", "imgs", "stk", "pstk", "prefs", "extra"], SY_NOPREF = ["layout", "pencilOnly", "dictLang"];
 
 /* small hash so we can tell "did this item change since the last sync" without keeping a second copy of every photo */
@@ -1985,8 +2077,8 @@ async function syncNow(why) {
       if (out.reload) reloadAfter = true;
       done = true;
     }
-    sy.status = done ? "ok" : "error";
-  } catch (e) { sy.status = e.signedOut ? "signin" : e.offline ? "offline" : e.status === 413 ? "toobig" : "error"; }
+    sy.status = done ? "ok" : "error"; sy.why = done ? "" : "the cloud copy kept changing";
+  } catch (e) { sy.status = e.signedOut ? "signin" : e.offline ? "offline" : e.status === 413 ? "toobig" : "error"; sy.why = e.offline ? "" : ((e.status ? e.status + " " : "") + String(e.message || "")).slice(0, 160); }
   sy.busy = false; syUI();
   if (reloadAfter) { setTimeout(() => location.reload(), 400); return; }
   if (sy.again) { sy.again = false; setTimeout(() => syncNow("again"), 800); }
@@ -2001,21 +2093,22 @@ function sySignOut() { const t = sess && sess.at; sess = null; lsDel(SESS_KEY); 
 const SY_MSG = { mail: "Please type a valid email address.", send: "Couldn't send the code. Check the email address and try again.", many: "Too many tries. Please wait a minute and try again.", offline: "You're offline. Connect to the internet to sign in.", badcode: "That code didn't work. Check it or ask for a new one.", code: "That code didn't work. Check it or ask for a new one.", deleted: "Your account and cloud copy were deleted. Your planner is still on this device.", delfail: "Couldn't delete the account right now. Try again in a moment." };
 const SY_ST = { syncing: "Syncing\u2026", offline: "Offline. Your changes stay on this device and sync when you're back online.", error: "Couldn't sync. We'll try again.", toobig: "Your planner is too big to sync right now. Try removing a few large photos. Your backup file still works.", signin: "Please sign in again." };
 function syUI() {
+  stgCardUpdate();
   const box = $("#sSync"); if (!box) return;
   const msg = sy.msg && SY_MSG[sy.msg] ? `<p class="syerr" role="alert" style="color:#a8325a;margin:8px 0 0;font-size:16px">${esc(tx(SY_MSG[sy.msg]))}</p>` : "";
   let h;
   if (sess && sy.pending) h = `<p>${esc(tx("This device already holds a planner from another account. Replace it with this account's planner?"))}</p><div class="row"><button class="tb" id="sSyReplace">${esc(tx("Replace with this account's planner"))}</button><button class="tb" id="sSyCancel">${esc(tx("Cancel"))}</button></div>`;
   else if (sess) {
-    const st = sy.status === "ok" || sy.status === "idle" ? (syncSt.last ? (Date.now() - syncSt.last < 60000 ? tx("Synced just now") : tf("Synced at {time}", { time: new Date(syncSt.last).toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit", hour12: clk() === "12" }) })) : tx("Syncing\u2026")) : tx(SY_ST[sy.status] || SY_ST.error);
-    h = `<p style="margin:0"><b>${tf("Signed in as {email}", { email: esc(sess.email || "") })}</b></p><p class="systat" style="margin:6px 0 0">${esc(st)}</p>
-      <div class="row"><button class="tb" id="sSyNow">${esc(tx("Sync now"))}</button><button class="tb" id="sSyOut">${esc(tx("Sign out"))}</button></div>
-      <div class="row"><button class="tb" id="sSyDel">${esc(tx(sy.sure ? "Tap again to delete your account and cloud copy" : "Delete my account and cloud copy"))}</button></div>`;
+    const st = sy.status === "ok" || sy.status === "idle" ? (syncSt.last ? syWhen() : tx("Syncing\u2026")) : tx(SY_ST[sy.status] || SY_ST.error);
+    h = `<p style="margin:0"><b>${tf("Signed in as {email}", { email: esc(sess.email || "") })}</b></p><p class="systat" style="margin:6px 0 0">${esc(st)}</p>${sy.status === "error" && sy.why ? `<p class="sywhy" style="margin:4px 0 0;font-size:14px;opacity:.8">${esc(tx("Details"))}: ${esc(sy.why)}</p>` : ""}
+      <div class="row"><button class="tb" id="sSyNow">${esc(tx("Sync now"))}</button><button class="tb" id="sSyOut">${esc(tx("Sign out"))}</button></div>`;
   } else if (sy.step === "code") h = `<p>${tf("We sent a code to {email}. Type it here.", { email: esc(sy.email) })}</p><input class="fld" id="sCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="${esc(tx("Code"))}" aria-label="${esc(tx("Code from your email"))}">
       <div class="row"><button class="tb" id="sCodeGo">${esc(tx("Confirm"))}</button><button class="tb" id="sCodeBack">${esc(tx("Use a different email"))}</button></div>`;
   else h = `<p>${esc(tx("Keep your planner safe and the same on all your devices. Sign in with your email \u2014 no password needed."))}</p><input class="fld" id="sMail" type="email" autocomplete="email" placeholder="${esc(tx("Your email address"))}" aria-label="${esc(tx("Your email address"))}" value="${esc(sy.email)}">
       <div class="row"><button class="tb" id="sMailGo">${esc(tx("Send me a code"))}</button></div>`;
   box.innerHTML = h + msg;
-  const on = (id, fn) => { const b = $(id, box); if (b) b.onclick = fn; };
+  { const dw = $("#sDangerWrap"), dz = $("#sDanger"); if (dw && dz) { dw.hidden = !sess; dz.innerHTML = sess ? `<p>${esc(tx("Deleting your account removes your cloud copy. Your planner stays on this device."))}</p><div class="row"><button class="tb stgdel" id="sSyDel">${esc(tx(sy.sure ? "Tap again to delete your account and cloud copy" : "Delete my account and cloud copy"))}</button></div>` : ""; } }
+  const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
   on("#sMailGo", async e => { const b = e.currentTarget, em = $("#sMail", box).value.trim().toLowerCase(); sy.email = em;
     if (!/^\S+@\S+\.\S+$/.test(em)) { sy.msg = "mail"; return syUI(); }
     b.disabled = true; try { await sbFetch("/auth/v1/otp", { method: "POST", body: { email: em, create_user: true } }, false); sy.step = "code"; sy.msg = ""; } catch (er) { sy.msg = er.offline ? "offline" : er.status === 429 ? "many" : "send"; } syUI(); });
@@ -2047,7 +2140,14 @@ window.addEventListener("resize", () => { const p = isPhone(); if (p !== phone) 
 window.addEventListener("keydown", e => { if (e.key === "Escape") $("#scrim").hidden = true; });
 window.addEventListener("pagehide", () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} });
 trDom(document.getElementById("app")); trDom(document.getElementById("scrim"));
-if (!location.hash) location.hash = "#/0"; else render();
+/* opening the planner on the real day: a fresh launch (no page in the address) lands on today's daily page while today is inside the planner's dates */
+const inPlannerYear = () => todayKey() >= "20261228" && todayKey() <= "20280102";
+let bootDay = todayKey();
+if (!location.hash) location.hash = inPlannerYear() ? "#/" + dayTarget(todayKey()) : "#/0"; else render();
+/* if the app was left open overnight, jump to the new day when it comes back to the front (never while typing) */
+document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible" || todayKey() === bootDay) return; bootDay = todayKey();
+  const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; if (inPlannerYear()) location.hash = "#/" + dayTarget(todayKey()); });
+try { const ro = sessionStorage.getItem("myp27.reopen"); if (ro) { sessionStorage.removeItem("myp27.reopen"); setTimeout(() => openSheet(ro), 350); } } catch (e) {}
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!phone && !document.activeElement.classList.contains("f")) render(); });
 window.__planner = { go: i => (location.hash = "#/" + i), get page() { return cur; } };
 })();
