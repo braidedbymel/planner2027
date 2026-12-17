@@ -1,5 +1,5 @@
 /* Offline cache for My Yearly Planner 2027 */
-const VERSION = "myp27v2-v17";
+const VERSION = "myp27v2-v18";
 const CACHE = VERSION;
 const FILES = [
  "./",
@@ -131,6 +131,7 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET") return;
+  if (new URL(req.url).origin !== location.origin) return;   // sign-in and sync calls go straight to the network
   e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(res => {
     if (res && res.ok && new URL(req.url).origin === location.origin) { const cp = res.clone(); caches.open(CACHE).then(c => c.put(req, cp)); }
     return res;

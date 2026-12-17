@@ -63,18 +63,20 @@ let store = { f: {}, ink: {}, imgs: {}, stk: {}, last: 0 };
 let canSave = true;
 try { const raw = localStorage.getItem(KEY); if (raw) { const o = JSON.parse(raw); store = Object.assign(store, o); } } catch (e) { canSave = false; }
 let saveT = 0;
+var syncHook = null;   // set by the cloud-sync code further down
 function persist() {
+  if (syncHook) syncHook();
   clearTimeout(saveT);
   saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { canSave = false; } }, 350);
 }
 (function migrate() { const ks = Object.keys(store.f).filter(k => /^d\./.test(k)); if (!ks.length) return; ks.forEach(k => { store.f["d20270101" + k.slice(1)] = store.f[k]; delete store.f[k]; }); })();
 const getF = id => store.f[id] || "";
-function setF(id, v) { if (v === "" || v === false || v == null) delete store.f[id]; else { store.f[id] = v; if (REW_RE.test(id)) rewardSoon(id); } persist(); }
+function setF(id, v) { if (v === "" || v === false || v == null) delete store.f[id]; else { store.f[id] = v; if (REW_RE.test(id)) rewardSoon(id); } (store.t || (store.t = {}))[id] = Date.now(); persist(); }
 const REW_RE = /^(m\d+\.goal\.c\d+|w\d+\.goal\.c\d+|d\d{8}\.todo\.c\d+|bl\d+\.p\d+|h\d+\.hc\d+\.\d+|b\d+\.sav\d+\.[01])$/;
 let pref = { layout: "auto", pencilOnly: "1", schedStart: "4", habits: "10" };
 try { Object.assign(pref, JSON.parse(localStorage.getItem("myp27.pref") || "{}")); } catch (e) {}
 document.documentElement.dataset.pal = (PALETTES.some(p => p[0] === pref.palette) ? pref.palette : "blush");
-function setPref(k, v) { pref[k] = v; try { localStorage.setItem("myp27.pref", JSON.stringify(pref)); } catch (e) {} }
+function setPref(k, v) { pref[k] = v; try { localStorage.setItem("myp27.pref", JSON.stringify(pref)); } catch (e) {} if (syncHook) syncHook(); }
 
 /* ------------------------------------------------------------ language (English built in; French, Spanish, Chinese from i18n.js) */
 const I18 = window.I18N || { tr: {}, months: {}, monthsShort: {}, weekdays: {}, initials: {}, locale: {}, langs: [["en", "English"]] };
@@ -1673,7 +1675,7 @@ function exportJSON() { const extra = {}; try { BK_EXTRA.forEach(k => { const v 
   return JSON.stringify({ app: "my-yearly-planner-2027", v: 2, saved: new Date().toISOString(), f: store.f, ink: store.ink, imgs: store.imgs || {}, stk: store.stk || {}, pstk: store.pstk || {}, prefs, extra }); }
 /* ------------------------------------------------------------ reward moments: raining gold flakes + a chime */
 const REW_KEY = "myp27.rewards", rewDone = (() => { try { return JSON.parse(localStorage.getItem(REW_KEY) || "{}") || {}; } catch (e) { return {}; } })();
-function rewSeen(k) { if (rewDone[k]) return true; rewDone[k] = 1; try { localStorage.setItem(REW_KEY, JSON.stringify(rewDone)); } catch (e) {} return false; }
+function rewSeen(k) { if (rewDone[k]) return true; rewDone[k] = 1; try { localStorage.setItem(REW_KEY, JSON.stringify(rewDone)); } catch (e) {} if (syncHook) syncHook(); return false; }
 const rewOn = () => pref.rewards !== "off", rewSoundOn = () => pref.rsound !== "off";
 let rewT = 0, rewBusy = false, actx = null;
 function rewardSoon(id) { if (!rewOn()) return; clearTimeout(rewT); rewT = setTimeout(() => rewardCheck(id), /^b\d+\.sav/.test(id) ? 1600 : 450); }
@@ -1717,7 +1719,7 @@ const REW_MSG = {
   streak: ["Consistency is your superpower.", "Showing up every day is how it's done.", "Habits build the person you're becoming.", "One day at a time, and look how far you've come."],
   btn: ["Thank you", "Yay!", "Onwards!", "Love it!"]
 };
-function rewPick(kind) { const k = "~" + kind, list = REW_MSG[kind], n = (+rewDone[k] || 0); rewDone[k] = n + 1; try { localStorage.setItem(REW_KEY, JSON.stringify(rewDone)); } catch (e) {} return list[n % list.length]; }
+function rewPick(kind) { const k = "~" + kind, list = REW_MSG[kind], n = (+rewDone[k] || 0); rewDone[k] = n + 1; try { localStorage.setItem(REW_KEY, JSON.stringify(rewDone)); } catch (e) {} if (syncHook) syncHook(); return list[n % list.length]; }
 function celebrate(title, detail, kind) {
   if (rewBusy) return; rewBusy = true;
   const aff = rewPick(kind || "general"), btn = rewPick("btn");
@@ -1734,7 +1736,7 @@ function celebrate(title, detail, kind) {
 const BG_KEY = "myp27.bg", BGI_KEY = "myp27.bgimg";
 let bgData = (() => { try { const o = JSON.parse(localStorage.getItem(BG_KEY) || "null"); return { all: (o && o.all) || null, pages: (o && o.pages) || {} }; } catch (e) { return { all: null, pages: {} }; } })();
 let bgImgs = (() => { try { return JSON.parse(localStorage.getItem(BGI_KEY) || "{}") || {}; } catch (e) { return {}; } })();
-function bgSave() { try { localStorage.setItem(BG_KEY, JSON.stringify(bgData)); localStorage.setItem(BGI_KEY, JSON.stringify(bgImgs)); return true; } catch (e) { toast("Not enough space to save that"); return false; } }
+function bgSave() { try { localStorage.setItem(BG_KEY, JSON.stringify(bgData)); localStorage.setItem(BGI_KEY, JSON.stringify(bgImgs)); if (syncHook) syncHook(); return true; } catch (e) { toast("Not enough space to save that"); return false; } }
 const bgLayer = (() => { const d = document.createElement("div"); d.id = "bglayer"; d.setAttribute("aria-hidden", "true"); document.body.insertBefore(d, document.body.firstChild); return d; })();
 const BG_COLORS = [["Blush", "#FDE8EF"], ["Rose", "#F9D5E0"], ["Peach", "#FFE5D6"], ["Butter", "#FFF4CC"], ["Mint", "#DDF3E6"], ["Sage", "#E4EDD9"], ["Sky", "#DCEBFA"], ["Lilac", "#E9DEF8"], ["Cream", "#FBF6EC"], ["Cloud", "#F1F1F5"], ["White", "#FFFFFF"]];
 const BG_GRADS = [["Sunrise", "#FFE3D8", "#FBC8DC"], ["Dreamy", "#E9DEF8", "#CFE8FB"], ["Fresh", "#DDF3E6", "#FFF4CC"], ["Candy", "#FDD6E7", "#E6DAFB"]];
@@ -1805,6 +1807,7 @@ function openSheet() {
     <p style="margin-top:14px">${canSave ? tf("Everything you write is saved on this device. Entries: {n}, pages with drawings: {k}. Save a backup file now and then so nothing gets lost if you change device.", { n: count, k: inkPages }) : tx("Saving to this browser isn't available here, so your entries last only until you close the page. Use the backup below to keep them.")}</p>
     <div class="row"><button class="tb" id="sSave">${IC.save}<span>Save backup file</span></button><button class="tb" id="sCopy"><span>Copy backup text</span></button></div>
     <p style="margin-top:10px">${esc(tx("Backups also keep your settings, page backgrounds and rewards."))}</p>
+    ${SB_URL ? `<h3>Cloud backup &amp; sync</h3><div id="sSync"></div>` : ""}
     <h3>Restore</h3><p>Choose a backup file, or paste the backup text below.</p>
     <div class="row"><label class="tb" style="cursor:pointer">Choose file<input id="sFile" type="file" accept=".json,application/json" hidden></label></div>
     <textarea id="sText" placeholder="Paste backup text here" aria-label="Backup text"></textarea>
@@ -1828,7 +1831,7 @@ function openSheet() {
     <p style="margin:8px 0 0;font-size:16px">Gold confetti and a chime when you finish a month's goals, a week's goals, a day's to-dos, all bills for a month, a savings goal or a 7-day habit streak.</p>
     <h3>Apple Pencil</h3><div class="seg"><button class="tb" id="sPO" aria-pressed="${pref.pencilOnly === "1"}">Pencil draws, finger taps &amp; types</button></div>
     <div class="row" style="justify-content:flex-end;margin-top:18px"><button class="tb" id="sClose">Close</button></div>`;
-  trDom(sh); bgScope = "all"; bgUI(); railUI(); sc.hidden = false; sh.focus && sh.focus();
+  trDom(sh); bgScope = "all"; bgUI(); railUI(); syUI(); if (sess) syncNow("open"); sc.hidden = false; sh.focus && sh.focus();
   sh.querySelectorAll("[data-pal]").forEach(b => b.onclick = () => { setPref("palette", b.dataset.pal); document.documentElement.dataset.pal = b.dataset.pal; sh.querySelectorAll("[data-pal]").forEach(x => x.setAttribute("aria-pressed", x === b)); render(true); });
   sh.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => { setPref("lang", b.dataset.lang); location.reload(); });
   $("#sClose").onclick = () => sc.hidden = true; sc.onclick = e => { if (e.target === sc) sc.hidden = true; };
@@ -1856,6 +1859,186 @@ function openSheet() {
   sh.querySelectorAll("[data-hab]").forEach(b => b.onclick = () => { setPref("habits", b.dataset.hab); sh.querySelectorAll("[data-hab]").forEach(x => x.setAttribute("aria-pressed", x === b)); render(true); });
   $("#sPO").onclick = e => { setPref("pencilOnly", pref.pencilOnly === "1" ? "0" : "1"); e.currentTarget.setAttribute("aria-pressed", pref.pencilOnly === "1"); };
 }
+
+/* ------------------------------------------------------------ cloud backup & sync (Supabase: email code sign-in, one private row per person) */
+const SB_URL = "https://zlnciddcelqdejcsxcvm.supabase.co", SB_KEY = "sb_publishable_dTcXEBOc3Eu04O-6OpUYkA_-r6gGNWh";
+const SESS_KEY = "myp27.sess", SYNC_KEY = "myp27.sync";
+const lsGet = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+const lsDel = k => { try { localStorage.removeItem(k); } catch (e) {} };
+let sess = lsGet(SESS_KEY), syncSt = lsGet(SYNC_KEY) || {};   // sess {at, rt, exp, uid, email}; syncSt {uid, sv (cloud copy we last saw), base (hash of every item at that moment), last, dirtySec}
+const sy = { status: sess ? "idle" : "off", busy: false, again: false, step: "email", email: "", msg: "", pending: false, t: 0, sure: 0 };
+const SY_SECS = ["f", "ink", "imgs", "stk", "pstk", "prefs", "extra"], SY_NOPREF = ["layout", "pencilOnly", "dictLang"];
+
+/* small hash so we can tell "did this item change since the last sync" without keeping a second copy of every photo */
+function h53(str) { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36); }
+const hv = v => (v === undefined ? "0" : h53(JSON.stringify(v)));
+const sySame = (a, b) => { const ka = Object.keys(a || {}), kb = Object.keys(b || {}); return ka.length === kb.length && ka.every(k => (a || {})[k] === (b || {})[k]); };
+function syHashes(L) { const o = {}; SY_SECS.forEach(s => { o[s] = {}; Object.keys(L[s] || {}).forEach(k => { o[s][k] = hv(L[s][k]); }); }); return o; }
+function syLocal() {
+  const prefs = Object.assign({}, pref); SY_NOPREF.forEach(k => delete prefs[k]);
+  const extra = {}; try { BK_EXTRA.forEach(k => { const v = localStorage.getItem(k); if (v) extra[k] = v; }); } catch (e) {}
+  return { f: store.f, ink: store.ink || {}, imgs: store.imgs || {}, stk: store.stk || {}, pstk: store.pstk || {}, prefs, extra, t: store.t || {} };
+}
+const syHasData = L => ["f", "ink", "imgs", "stk", "pstk"].some(s => Object.keys(L[s] || {}).length);
+function syPayload(M) { return { v: 1, f: M.f, t: M.t, ink: M.ink, imgs: M.imgs, stk: M.stk, pstk: M.pstk, prefs: M.prefs, extra: M.extra, st: M.st }; }
+function mergeRew(a, b) { try { const x = JSON.parse(a || "{}") || {}, y = JSON.parse(b || "{}") || {}, o = Object.assign({}, x); Object.keys(y).forEach(k => { o[k] = (typeof y[k] === "number" && typeof o[k] === "number") ? Math.max(o[k], y[k]) : (o[k] !== undefined ? o[k] : y[k]); }); return JSON.stringify(o); } catch (e) { return a || b; } }
+
+/* three-way merge, item by item: L = this device now, R = cloud copy, B = what both agreed on at the last sync.
+   An item changed on only one side takes that side's version; changed on both, the newer edit wins. */
+function syMerge(L, R, B) {
+  R = R || {}; const M = { t: {}, st: {} }, ch = { local: false, remote: false, conflicts: 0 }, secRemote = {};
+  SY_SECS.forEach(sec => {
+    const l = L[sec] || {}, r = R[sec] || {}, b = (B && B[sec]) || {}, out = {};
+    new Set([].concat(Object.keys(l), Object.keys(r), Object.keys(b))).forEach(k => {
+      const lh = hv(l[k]), rh = hv(r[k]), bh = b[k] || "0"; let v, src;
+      if (lh === rh) { v = l[k]; src = "l"; }
+      else if (lh === bh) { v = r[k]; src = "r"; }
+      else if (rh === bh) { v = l[k]; src = "l"; }
+      else {
+        ch.conflicts++;
+        const lt = sec === "f" ? ((L.t || {})[k] || 0) : ((syncSt.dirtySec || {})[sec] || 0), rt = sec === "f" ? ((R.t || {})[k] || 0) : ((R.st || {})[sec] || 0);
+        if (sec === "extra" && k === REW_KEY) { v = mergeRew(l[k], r[k]); src = "l"; } else if (rt > lt) { v = r[k]; src = "r"; } else { v = l[k]; src = "l"; }
+      }
+      if (v !== undefined) out[k] = v;
+      const vh = hv(v); if (vh !== lh) ch.local = true; if (vh !== rh) { ch.remote = true; secRemote[sec] = true; }
+      if (sec === "f" && v !== undefined) { const tt = src === "r" ? ((R.t || {})[k] || (L.t || {})[k]) : ((L.t || {})[k] || (R.t || {})[k]); if (tt) M.t[k] = tt; }
+    });
+    M[sec] = out;
+  });
+  SY_SECS.forEach(sec => { if (sec !== "f") M.st[sec] = secRemote[sec] ? ((syncSt.dirtySec || {})[sec] || Date.now()) : ((R.st || {})[sec] || 0); });
+  return { M, ch };
+}
+/* put the merged result on this device; returns true when settings/backgrounds changed, which need a reload */
+function syApply(M) {
+  store.f = M.f; store.ink = M.ink; store.imgs = M.imgs; store.stk = M.stk; store.pstk = M.pstk; store.t = M.t;
+  clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { persist(); }
+  let reload = false; const sorted = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
+  const np = Object.assign({}, M.prefs); SY_NOPREF.forEach(k => { if (pref[k] !== undefined) np[k] = pref[k]; });
+  if (sorted(np) !== sorted(pref)) { try { localStorage.setItem("myp27.pref", JSON.stringify(np)); reload = true; } catch (e) {} }
+  BK_EXTRA.forEach(k => { let cur = null; try { cur = localStorage.getItem(k); } catch (e) {} const nv = M.extra[k];
+    if (nv !== undefined && nv !== cur) { try { localStorage.setItem(k, nv); reload = true; } catch (e) {} } else if (nv === undefined && cur) { lsDel(k); reload = true; } });
+  return reload;
+}
+/* wait until the person has stopped typing before swapping data under their cursor */
+function syIdle(fn) { return new Promise(res => { const go = n => { const a = document.activeElement; if (n < 40 && a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !a.closest("#scrim")) setTimeout(() => go(n + 1), 1500); else res(fn()); }; go(0); }); }
+
+/* ---- network (plain fetch against Supabase's auth and REST endpoints, so nothing extra to download or cache) */
+async function sbFetch(path, opt, auth) {
+  opt = opt || {}; const headers = Object.assign({ apikey: SB_KEY, "Content-Type": "application/json" }, opt.headers || {});
+  if (auth) headers.Authorization = "Bearer " + (await syToken());
+  let res; try { res = await fetch(SB_URL + path, { method: opt.method || "GET", headers, body: opt.body !== undefined ? JSON.stringify(opt.body) : undefined }); } catch (e) { const er = new Error("offline"); er.offline = true; throw er; }
+  const txt = await res.text(); let js = null; try { js = txt ? JSON.parse(txt) : null; } catch (e) {}
+  if (!res.ok) { const er = new Error((js && (js.msg || js.message || js.error_description || js.error)) || ("HTTP " + res.status)); er.status = res.status; er.js = js; throw er; }
+  return js;
+}
+async function sbRest(path, opt) { try { return await sbFetch(path, opt, true); } catch (e) { if (e.status === 401 && sess && !(opt && opt._r)) { sess.exp = 0; return sbFetch(path, Object.assign({}, opt, { _r: 1 }), true); } throw e; } }
+let refreshP = null;
+function setSess(j, email) { sess = { at: j.access_token, rt: j.refresh_token, exp: j.expires_at || (Math.floor(Date.now() / 1000) + (j.expires_in || 3600)), uid: (j.user && j.user.id) || (sess && sess.uid), email: (j.user && j.user.email) || email }; lsSet(SESS_KEY, sess); }
+async function syToken() {
+  if (!sess) throw Object.assign(new Error("signed out"), { signedOut: true });
+  if (sess.exp - Date.now() / 1000 > 60) return sess.at;
+  if (!refreshP) refreshP = (async () => { try { const j = await sbFetch("/auth/v1/token?grant_type=refresh_token", { method: "POST", body: { refresh_token: sess.rt } }, false); setSess(j, sess.email); }
+    catch (e) { if (e.status === 400 || e.status === 401 || e.status === 403) { sess = null; lsDel(SESS_KEY); sy.status = "signin"; e.signedOut = true; } throw e; } finally { refreshP = null; } })();
+  await refreshP; return sess.at;
+}
+
+/* ---- the sync itself */
+async function syncNow(why) {
+  if (!sess || sy.pending) return;
+  if (sy.busy) { sy.again = true; return; }
+  if (navigator.onLine === false) { sy.status = "offline"; syUI(); return; }
+  sy.busy = true; sy.status = "syncing"; syUI(); let reloadAfter = false;
+  try {
+    let done = false;
+    for (let round = 0; round < 4 && !done; round++) {
+      const uid = sess.uid, same = syncSt.uid === uid, B = same ? syncSt.base : null;
+      const head = await sbRest(`/rest/v1/planner_data?select=updated_at&user_id=eq.${uid}`), rsv = head && head[0] ? head[0].updated_at : null;
+      const lh = syHashes(syLocal()), dirty = !B || SY_SECS.some(s => !sySame(lh[s], B[s]));
+      syncSt.dirtySec = syncSt.dirtySec || {}; ["ink", "imgs", "stk", "pstk", "prefs", "extra"].forEach(s => { if (!sySame(lh[s], B && B[s]) && !syncSt.dirtySec[s]) syncSt.dirtySec[s] = Date.now(); });
+      const remoteSame = !!rsv && same && rsv === syncSt.sv;
+      if (remoteSame && !dirty) { syncSt.last = Date.now(); lsSet(SYNC_KEY, syncSt); done = true; break; }       // nothing new on either side
+      let R = null;
+      if (rsv && !remoteSame) { const full = await sbRest(`/rest/v1/planner_data?select=data&user_id=eq.${uid}`); R = full && full[0] ? full[0].data : null; }
+      const first = !same || !syncSt.sv;
+      const out = await syIdle(() => {
+        const L2 = syLocal(); let r;
+        if (remoteSame) r = { M: Object.assign({}, L2, { st: Object.assign({}, syncSt.st || {}) }), ch: { local: false, remote: true, conflicts: 0 } };
+        else r = syMerge(L2, R, B);
+        if (remoteSame) SY_SECS.forEach(sec => { if (sec !== "f" && !sySame(syHashes(L2)[sec], B && B[sec])) r.M.st[sec] = syncSt.dirtySec[sec] || Date.now(); });
+        const wasData = syHasData(L2); let reload = false;
+        if (r.ch.local) reload = syApply(r.M);
+        return { r, reload, merged: first && wasData && !!R && syHasData(R) };
+      });
+      const M = out.r.M, ch = out.r.ch; let newSv = rsv;
+      if (out.r.ch.local && !out.reload) render(true, null, true);
+      if (ch.remote && (rsv || syHasData(M))) {
+        const data = syPayload(M), at = new Date().toISOString(); let up = null;
+        if (rsv) up = await sbRest(`/rest/v1/planner_data?user_id=eq.${uid}&updated_at=eq.${encodeURIComponent(rsv)}&select=updated_at`, { method: "PATCH", body: { data, updated_at: at }, headers: { Prefer: "return=representation" } });
+        else { try { up = await sbRest("/rest/v1/planner_data?select=updated_at", { method: "POST", body: { user_id: uid, data, updated_at: at }, headers: { Prefer: "return=representation" } }); } catch (e) { if (e.status !== 409) throw e; } }
+        if (!up || !up[0]) continue;                       // someone else saved in between: fetch theirs and merge again
+        newSv = up[0].updated_at;
+      }
+      syncSt = { uid, sv: newSv, base: syHashes(M), st: M.st, last: Date.now(), dirtySec: {} }; lsSet(SYNC_KEY, syncSt);
+      if (out.merged) toast("Your planner was combined with your cloud copy");
+      if (out.reload) reloadAfter = true;
+      done = true;
+    }
+    sy.status = done ? "ok" : "error";
+  } catch (e) { sy.status = e.signedOut ? "signin" : e.offline ? "offline" : e.status === 413 ? "toobig" : "error"; }
+  sy.busy = false; syUI();
+  if (reloadAfter) { setTimeout(() => location.reload(), 400); return; }
+  if (sy.again) { sy.again = false; setTimeout(() => syncNow("again"), 800); }
+}
+function syncSchedule() { if (!sess) return; clearTimeout(sy.t); sy.t = setTimeout(() => syncNow("edit"), 4000); }
+syncHook = syncSchedule;
+
+/* ---- sign-in, sign-out, delete (settings sheet) */
+function syWipeLocal() { store.f = {}; store.ink = {}; store.imgs = {}; store.stk = {}; store.pstk = {}; store.t = {}; clearTimeout(saveT); lsSet(KEY, store); BK_EXTRA.forEach(lsDel); }
+function sySignOut() { const t = sess && sess.at; sess = null; lsDel(SESS_KEY); lsDel("myp27.acct"); clearTimeout(sy.t); sy.status = "off"; sy.pending = false; sy.msg = ""; sy.sure = 0;
+  if (t) { try { fetch(SB_URL + "/auth/v1/logout", { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + t } }).catch(() => {}); } catch (e) {} } syUI(); }
+const SY_MSG = { mail: "Please type a valid email address.", send: "Couldn't send the code. Check the email address and try again.", many: "Too many tries. Please wait a minute and try again.", offline: "You're offline. Connect to the internet to sign in.", badcode: "That code didn't work. Check it or ask for a new one.", code: "That code didn't work. Check it or ask for a new one.", deleted: "Your account and cloud copy were deleted. Your planner is still on this device.", delfail: "Couldn't delete the account right now. Try again in a moment." };
+const SY_ST = { syncing: "Syncing\u2026", offline: "Offline. Your changes stay on this device and sync when you're back online.", error: "Couldn't sync. We'll try again.", toobig: "Your planner is too big to sync right now. Try removing a few large photos. Your backup file still works.", signin: "Please sign in again." };
+function syUI() {
+  const box = $("#sSync"); if (!box) return;
+  const msg = sy.msg && SY_MSG[sy.msg] ? `<p class="syerr" role="alert" style="color:#a8325a;margin:8px 0 0;font-size:16px">${esc(tx(SY_MSG[sy.msg]))}</p>` : "";
+  let h;
+  if (sess && sy.pending) h = `<p>${esc(tx("This device already holds a planner from another account. Replace it with this account's planner?"))}</p><div class="row"><button class="tb" id="sSyReplace">${esc(tx("Replace with this account's planner"))}</button><button class="tb" id="sSyCancel">${esc(tx("Cancel"))}</button></div>`;
+  else if (sess) {
+    const st = sy.status === "ok" || sy.status === "idle" ? (syncSt.last ? (Date.now() - syncSt.last < 60000 ? tx("Synced just now") : tf("Synced at {time}", { time: new Date(syncSt.last).toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit", hour12: clk() === "12" }) })) : tx("Syncing\u2026")) : tx(SY_ST[sy.status] || SY_ST.error);
+    h = `<p style="margin:0"><b>${tf("Signed in as {email}", { email: esc(sess.email || "") })}</b></p><p class="systat" style="margin:6px 0 0">${esc(st)}</p>
+      <div class="row"><button class="tb" id="sSyNow">${esc(tx("Sync now"))}</button><button class="tb" id="sSyOut">${esc(tx("Sign out"))}</button></div>
+      <div class="row"><button class="tb" id="sSyDel">${esc(tx(sy.sure ? "Tap again to delete your account and cloud copy" : "Delete my account and cloud copy"))}</button></div>`;
+  } else if (sy.step === "code") h = `<p>${tf("We sent a code to {email}. Type it here.", { email: esc(sy.email) })}</p><input class="fld" id="sCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="${esc(tx("Code"))}" aria-label="${esc(tx("Code from your email"))}">
+      <div class="row"><button class="tb" id="sCodeGo">${esc(tx("Confirm"))}</button><button class="tb" id="sCodeBack">${esc(tx("Use a different email"))}</button></div>`;
+  else h = `<p>${esc(tx("Keep your planner safe and the same on all your devices. Sign in with your email \u2014 no password needed."))}</p><input class="fld" id="sMail" type="email" autocomplete="email" placeholder="${esc(tx("Your email address"))}" aria-label="${esc(tx("Your email address"))}" value="${esc(sy.email)}">
+      <div class="row"><button class="tb" id="sMailGo">${esc(tx("Send me a code"))}</button></div>`;
+  box.innerHTML = h + msg;
+  const on = (id, fn) => { const b = $(id, box); if (b) b.onclick = fn; };
+  on("#sMailGo", async e => { const b = e.currentTarget, em = $("#sMail", box).value.trim().toLowerCase(); sy.email = em;
+    if (!/^\S+@\S+\.\S+$/.test(em)) { sy.msg = "mail"; return syUI(); }
+    b.disabled = true; try { await sbFetch("/auth/v1/otp", { method: "POST", body: { email: em, create_user: true } }, false); sy.step = "code"; sy.msg = ""; } catch (er) { sy.msg = er.offline ? "offline" : er.status === 429 ? "many" : "send"; } syUI(); });
+  on("#sCodeBack", () => { sy.step = "email"; sy.msg = ""; syUI(); });
+  on("#sCodeGo", async e => { const b = e.currentTarget, code = $("#sCode", box).value.replace(/\s/g, "");
+    if (!/^\d{4,10}$/.test(code)) { sy.msg = "code"; return syUI(); }
+    b.disabled = true; try { const j = await sbFetch("/auth/v1/verify", { method: "POST", body: { type: "email", email: sy.email, token: code } }, false);
+      setSess(j, sy.email); lsSet("myp27.acct", { email: sess.email }); sy.step = "email"; sy.msg = "";
+      if (syncSt.uid && syncSt.uid !== sess.uid && syHasData(syLocal())) sy.pending = true; else { toast("You're signed in"); syncNow("signin"); }
+    } catch (er) { sy.msg = er.offline ? "offline" : "badcode"; } syUI(); });
+  on("#sSyNow", () => syncNow("manual"));
+  on("#sSyOut", () => sySignOut());
+  on("#sSyCancel", () => sySignOut());
+  on("#sSyReplace", () => { const uid = sess.uid; syWipeLocal(); syncSt = { uid }; lsSet(SYNC_KEY, syncSt); sy.pending = false; location.reload(); });
+  on("#sSyDel", async () => { if (!sy.sure) { sy.sure = 1; syUI(); setTimeout(() => { if (sy.sure) { sy.sure = 0; syUI(); } }, 3500); return; }
+    sy.sure = 0; try { await sbRest("/rest/v1/rpc/delete_my_account", { method: "POST", body: {} }); sess = null; lsDel(SESS_KEY); lsDel("myp27.acct"); lsDel(SYNC_KEY); syncSt = {}; sy.status = "off"; sy.msg = "deleted"; }
+    catch (er) { sy.msg = er.offline ? "offline" : "delfail"; } syUI(); });
+}
+document.addEventListener("visibilitychange", () => { if (!sess) return; if (document.visibilityState === "visible") syncNow("focus"); else { clearTimeout(sy.t); syncNow("hide"); } });
+window.addEventListener("online", () => { if (sess) syncNow("online"); });
+window.addEventListener("offline", () => { if (sess) { sy.status = "offline"; syUI(); } });
+setInterval(() => { if (sess && document.visibilityState === "visible") syncNow("tick"); }, 90000);
+if (sess) setTimeout(() => syncNow("start"), 800);
 
 /* ------------------------------------------------------------ boot */
 window.addEventListener("hashchange", () => render(true));
